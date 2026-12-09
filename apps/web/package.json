@@ -1,0 +1,34 @@
+{
+  "name": "@multtae/web",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@multtae/api-client": "workspace:*",
+    "@multtae/shared": "workspace:*",
+    "@multtae/ui": "workspace:*",
+    "@tanstack/react-query": "5.108.7",
+    "next": "15.5.29",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "socket.io-client": "4.8.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@multtae/config": "workspace:*",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "22.19.1",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "eslint": "9.39.0",
+    "postcss": "8.4.49",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3"
+  }
+}

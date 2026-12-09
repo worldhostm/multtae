@@ -1,3 +1,4 @@
+'use client';
 import { useEffect, useState, type ReactNode } from 'react';
 
 /** 4.1 상태 처리 공통 컴포넌트 */
