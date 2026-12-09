@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+apps/api/generated/
+apps/web/next-env.d.ts
+apps/owner/dev-dist/
+.DS_Store
