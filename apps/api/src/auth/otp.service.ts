@@ -74,26 +74,28 @@ export class OtpService {
     return { challengeId: created.id, expiresAt, resendAfterSec: OTP_RESEND_INTERVAL_SEC };
   }
 
-  /** 1회 소비·5회 실패 잠금. 성공 시 {phone, purpose} 반환 */
+  /** 1회 소비·5회 실패 잠금. 성공 시 {phone, purpose} 반환. 실패 카운트는 롤백되지 않도록 커밋 후 throw */
   async verify(challengeId: string, code: string, expectedPurpose?: OtpPurpose) {
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<{ id: string; phone: string; purpose: OtpPurpose; code_hmac: string; expires_at: Date; attempts: number; consumed_at: Date | null }[]>`
         SELECT id, phone, purpose, code_hmac, expires_at, attempts, consumed_at FROM phone_verifications WHERE id = ${challengeId}::uuid FOR UPDATE`;
       const row = rows[0];
-      if (!row || row.consumed_at) throw new DomainError('PHONE_VERIFY_INVALID', '인증번호가 올바르지 않아요');
-      if (expectedPurpose && row.purpose !== expectedPurpose) throw new DomainError('PHONE_VERIFY_INVALID', '인증 목적이 달라요');
-      if (row.attempts >= OTP_MAX_ATTEMPTS) throw new DomainError('PHONE_VERIFY_LOCKED', '인증 시도 횟수를 초과했어요. 인증번호를 다시 요청해 주세요');
-      if (row.expires_at < new Date()) throw new DomainError('PHONE_VERIFY_INVALID', '인증번호가 만료되었어요. 다시 요청해 주세요');
+      if (!row || row.consumed_at) return { error: new DomainError('PHONE_VERIFY_INVALID', '인증번호가 올바르지 않아요') };
+      if (expectedPurpose && row.purpose !== expectedPurpose) return { error: new DomainError('PHONE_VERIFY_INVALID', '인증 목적이 달라요') };
+      if (row.attempts >= OTP_MAX_ATTEMPTS) return { error: new DomainError('PHONE_VERIFY_LOCKED', '인증 시도 횟수를 초과했어요. 인증번호를 다시 요청해 주세요') };
+      if (row.expires_at < new Date()) return { error: new DomainError('PHONE_VERIFY_INVALID', '인증번호가 만료되었어요. 다시 요청해 주세요') };
       const expected = Buffer.from(this.hmac(row.id, row.phone, row.purpose, code));
       const actual = Buffer.from(row.code_hmac);
       const ok = expected.length === actual.length && timingSafeEqual(expected, actual);
       if (!ok) {
         await tx.phoneVerification.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } });
         const left = OTP_MAX_ATTEMPTS - row.attempts - 1;
-        throw new DomainError(left <= 0 ? 'PHONE_VERIFY_LOCKED' : 'PHONE_VERIFY_INVALID', left <= 0 ? '인증 시도 횟수를 초과했어요' : `인증번호가 올바르지 않아요 (남은 횟수 ${left})`, { attemptsLeft: Math.max(0, left) });
+        return { error: new DomainError(left <= 0 ? 'PHONE_VERIFY_LOCKED' : 'PHONE_VERIFY_INVALID', left <= 0 ? '인증 시도 횟수를 초과했어요' : `인증번호가 올바르지 않아요 (남은 횟수 ${left})`, { attemptsLeft: Math.max(0, left) }) };
       }
       await tx.phoneVerification.update({ where: { id: row.id }, data: { verifiedAt: new Date(), consumedAt: new Date() } });
-      return { phone: row.phone, purpose: row.purpose };
+      return { value: { phone: row.phone, purpose: row.purpose } };
     });
+    if ('error' in result && result.error) throw result.error;
+    return result.value!;
   }
 }

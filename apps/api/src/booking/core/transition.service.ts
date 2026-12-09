@@ -9,7 +9,7 @@ export interface TransitionActor {
   id?: string | null;
 }
 
-export interface LockedBooking extends Booking {}
+export type LockedBooking = Booking;
 
 /**
  * 6.1: 전이표(shared) + 서버 권한 검증. 상태 변경·version·booking_events 를 같은 트랜잭션에서 기록한다.

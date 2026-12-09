@@ -125,7 +125,8 @@ export class DecisionService {
       ? await this.prisma.scheduleDecisionRecord.findFirst({ where: { operationId, scheduleId, schedule: { businessId: m.businessId } } })
       : await this.prisma.scheduleDecisionRecord.findFirst({ where: { scheduleId, schedule: { businessId: m.businessId } }, orderBy: { createdAt: 'desc' } });
     if (!rec) throw notFound('처리 결과');
-    const summary = rec.summary as any as { results: { bookingId: string; to: string }[] };
+    const summary = rec.summary as any as { results: { bookingId: string; from: string; to: string }[] };
+    const fromStatus = new Map(summary.results.map((r) => [r.bookingId, r.from]));
     const ids = summary.results.map((r) => r.bookingId);
     const bookings = await this.prisma.booking.findMany({ where: { id: { in: ids } }, include: { payments: { include: { refunds: true } } } });
     const notifType = rec.decision === 'DEPART' ? 'DEPARTURE_CONFIRMED' : 'SCHEDULE_CANCELLED_WEATHER';
@@ -134,11 +135,13 @@ export class DecisionService {
       const refunds = b.payments.flatMap((p) => p.refunds);
       const refundStatus = refunds.length === 0 ? (b.amountPaid > 0 && rec.decision !== 'DEPART' ? 'NEEDS_REVIEW' : 'NONE') : refunds.every((r) => r.status === 'DONE') ? 'DONE' : refunds.some((r) => r.status === 'FAILED') ? 'FAILED' : 'PENDING';
       const d = delivery.get(b.id);
+      const wasUnpaidHold = ['HELD', 'PENDING_PAYMENT'].includes(fromStatus.get(b.id) ?? '') && b.amountPaid === 0;
+      const notification = d ?? (wasUnpaidHold ? { status: 'NOT_REQUIRED' as const, channels: [] } : { status: 'QUEUED' as const, channels: [] });
       return { bookingId: b.id, bookingNo: b.bookingNo, guestName: b.guestName, partySize: b.partySize, status: b.status, amountPaid: b.amountPaid, amountRefunded: b.amountRefunded,
-        refund: { status: refundStatus, items: refunds.map((r) => ({ amount: r.amount, status: r.status })) }, notification: d ?? { status: 'QUEUED', channels: [] } };
+        refund: { status: refundStatus, items: refunds.map((r) => ({ amount: r.amount, status: r.status })) }, notification };
     });
     const allRefundsDone = rows.every((r) => r.refund.status === 'DONE' || r.refund.status === 'NONE');
-    const allNotified = rows.every((r) => r.notification.status === 'DELIVERED' || r.notification.status === 'ACCEPTED');
+    const allNotified = rows.every((r) => ['DELIVERED', 'ACCEPTED', 'NOT_REQUIRED'].includes(r.notification.status));
     return { operationId: rec.operationId, decision: rec.decision, createdAt: rec.createdAt, complete: allRefundsDone && allNotified, allRefundsDone, allNotified, bookings: rows };
   }
 }

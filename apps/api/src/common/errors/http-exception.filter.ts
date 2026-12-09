@@ -4,6 +4,7 @@ import { InvalidPolicyError, InvalidTransitionError } from '@multtae/shared';
 import { ZodValidationException } from 'nestjs-zod';
 import { DomainError } from './domain.error';
 import { isRetryablePgError } from '../../prisma/prisma.service';
+import { Prisma } from '@prisma/client';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -35,6 +36,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
       status = exception.getStatus();
       const r = exception.getResponse();
       body = typeof r === 'string' ? { code: codeFor(status), message: r } : { code: codeFor(status), ...(r as object) };
+    } else if (exception instanceof Prisma.PrismaClientKnownRequestError && exception.code === 'P2023') {
+      status = 400;
+      body = { code: 'VALIDATION', message: '잘못된 식별자예요' };
+    } else if (exception instanceof Prisma.PrismaClientKnownRequestError && exception.code === 'P2025') {
+      status = 404;
+      body = { code: 'NOT_FOUND', message: '대상을 찾을 수 없어요' };
     } else if (isRetryablePgError(exception)) {
       status = 503;
       body = { code: 'RETRYABLE', message: '잠시 후 다시 시도해 주세요', retryable: true };
