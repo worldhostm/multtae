@@ -35,6 +35,11 @@ export const envSchema = z
     VAPID_SUBJECT: z.string().optional(),
     OFFLINE_MANIFEST_ENABLED: bool.default(false),
     SENTRY_DSN: z.string().optional(),
+    R2_ACCOUNT_ID: z.string().optional(),
+    R2_ACCESS_KEY_ID: z.string().optional(),
+    R2_SECRET_ACCESS_KEY: z.string().optional(),
+    R2_BUCKET: z.string().optional(),
+    R2_PUBLIC_BASE_URL: z.string().optional(),
     OTP_FIXED_CODE: z.string().regex(/^\d{6}$/).optional(),
     STAGING_ALLOWED_PHONES: z.string().optional(),
     JOBS_ENABLED: bool.default(true),
@@ -46,6 +51,7 @@ export const envSchema = z
       if (env.SMS_PROVIDER === 'console') ctx.addIssue({ code: 'custom', path: ['SMS_PROVIDER'], message: 'console SMS is not allowed in production' });
       if (env.ALIMTALK_PROVIDER === 'console') ctx.addIssue({ code: 'custom', path: ['ALIMTALK_PROVIDER'], message: 'console alimtalk is not allowed in production' });
       if (env.OTP_FIXED_CODE) ctx.addIssue({ code: 'custom', path: ['OTP_FIXED_CODE'], message: 'fixed OTP is not allowed in production' });
+      if (!env.R2_BUCKET) ctx.addIssue({ code: 'custom', path: ['R2_BUCKET'], message: 'stub storage is not allowed in production' });
       if (env.TZ !== 'UTC') ctx.addIssue({ code: 'custom', path: ['TZ'], message: 'server TZ must be UTC' });
     }
     if (env.PAYMENTS_LIVE_ENABLED && env.APP_ENV !== 'production') {

@@ -19,6 +19,7 @@ import { BookingModule } from './booking/booking.module';
 import { PaymentModule } from './payment/payment.module';
 import { JobsModule } from './jobs/jobs.module';
 import { PublicModule } from './public/public.module';
+import { FilesModule } from './files/files.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { PublicModule } from './public/public.module';
     BookingModule,
     PaymentModule,
     JobsModule,
+    FilesModule,
   ],
   controllers: [HealthController],
   providers: [

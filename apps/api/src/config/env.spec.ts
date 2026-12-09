@@ -17,12 +17,12 @@ describe('validateEnv (11.1 production guards)', () => {
     expect(() => validateEnv({ ...base, APP_ENV: 'production', PAYMENT_PROVIDER: 'toss', TOSS_CLIENT_KEY: 'test_ck', TOSS_SECRET_KEY: 'test_sk', SMS_PROVIDER: 'solapi', ALIMTALK_PROVIDER: 'solapi', OTP_FIXED_CODE: '000000' })).toThrow(/fixed OTP/);
   });
   it('production with real adapters and test keys passes while live is off', () => {
-    const env = validateEnv({ ...base, APP_ENV: 'production', PAYMENT_PROVIDER: 'toss', TOSS_CLIENT_KEY: 'test_ck', TOSS_SECRET_KEY: 'test_sk', SMS_PROVIDER: 'solapi', ALIMTALK_PROVIDER: 'solapi' });
+    const env = validateEnv({ ...base, APP_ENV: 'production', PAYMENT_PROVIDER: 'toss', TOSS_CLIENT_KEY: 'test_ck', TOSS_SECRET_KEY: 'test_sk', SMS_PROVIDER: 'solapi', ALIMTALK_PROVIDER: 'solapi', R2_BUCKET: 'b' });
     expect(env.OTP_FIXED_CODE).toBeUndefined();
   });
   it('live payments require production and a live_ key; live key with live off is rejected', () => {
     expect(() => validateEnv({ ...base, APP_ENV: 'staging', PAYMENTS_LIVE_ENABLED: 'true' })).toThrow(/live payments only in production/);
-    expect(() => validateEnv({ ...base, APP_ENV: 'production', PAYMENT_PROVIDER: 'toss', TOSS_CLIENT_KEY: 'live_ck', TOSS_SECRET_KEY: 'live_sk', SMS_PROVIDER: 'solapi', ALIMTALK_PROVIDER: 'solapi' })).toThrow(/live_ key while/);
-    expect(() => validateEnv({ ...base, APP_ENV: 'production', PAYMENTS_LIVE_ENABLED: 'true', PAYMENT_PROVIDER: 'toss', TOSS_CLIENT_KEY: 'live_ck', TOSS_SECRET_KEY: 'test_sk', SMS_PROVIDER: 'solapi', ALIMTALK_PROVIDER: 'solapi' })).toThrow(/require a live_/);
+    expect(() => validateEnv({ ...base, APP_ENV: 'production', PAYMENT_PROVIDER: 'toss', TOSS_CLIENT_KEY: 'live_ck', TOSS_SECRET_KEY: 'live_sk', SMS_PROVIDER: 'solapi', ALIMTALK_PROVIDER: 'solapi', R2_BUCKET: 'b' })).toThrow(/live_ key while/);
+    expect(() => validateEnv({ ...base, APP_ENV: 'production', PAYMENTS_LIVE_ENABLED: 'true', PAYMENT_PROVIDER: 'toss', TOSS_CLIENT_KEY: 'live_ck', TOSS_SECRET_KEY: 'test_sk', SMS_PROVIDER: 'solapi', ALIMTALK_PROVIDER: 'solapi', R2_BUCKET: 'b' })).toThrow(/require a live_/);
   });
 });
