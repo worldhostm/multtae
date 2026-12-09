@@ -19,7 +19,7 @@
 nvm use                 # Node 22.21.1
 corepack enable && pnpm install --frozen-lockfile
 cp .env.example .env
-pnpm db:up              # Docker PostgreSQL 16
+pnpm db:up              # Docker PostgreSQL 16 (호스트 포트 5434)
 pnpm db:migrate && pnpm db:seed
 pnpm dev                # api :4000, web :3000, owner :5173
 ```

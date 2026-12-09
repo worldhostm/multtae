@@ -1,0 +1,769 @@
+// 1단계 범위만 정의한다 (ADR-0002). ROOM·정산·후기·찜·대기열·엑셀 테이블은 2단계에 추가한다.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
+}
+
+// ---------- enums (packages/shared/enums.ts 와 문자열 일치) ----------
+enum PlatformRole {
+  USER
+  ADMIN
+}
+
+enum OtpPurpose {
+  SIGNUP
+  GUEST_BOOKING
+  LOOKUP
+  CLAIM_BUSINESS
+}
+
+enum PushKind {
+  WEBPUSH
+}
+
+enum BusinessType {
+  FISHING_BOAT
+  FISHING_SPOT
+  LODGING
+}
+
+enum BusinessStatus {
+  DRAFT
+  UNDER_REVIEW
+  ACTIVE
+  SUSPENDED
+}
+
+enum ConfirmMode {
+  INSTANT
+  APPROVAL
+}
+
+enum DepositMode {
+  DEPOSIT_RATE
+  FULL
+  ONSITE_ALLOWED
+}
+
+enum BusinessRole {
+  OWNER
+  MANAGER
+  STAFF
+}
+
+enum ProductKind {
+  FISHING_TRIP
+}
+
+enum ScheduleStatus {
+  OPEN
+  CLOSED
+  SUSPENDED
+  DEPARTURE_CONFIRMED
+  CANCELLED_WEATHER
+  CANCELLED_BUSINESS
+  DONE
+}
+
+enum BookingKind {
+  FISHING
+}
+
+enum BookingStatus {
+  HELD
+  PENDING_PAYMENT
+  PAYMENT_PROCESSING
+  PENDING_APPROVAL
+  CONFIRMED
+  DEPARTURE_CONFIRMED
+  COMPLETED
+  NO_SHOW
+  EXPIRED
+  CANCELLED_CUSTOMER
+  CANCELLED_BUSINESS
+}
+
+enum BookingSource {
+  APP
+  WEB
+  PHONE
+}
+
+enum PaymentMethod {
+  PG
+  ONSITE
+  TRANSFER
+  LINK
+}
+
+enum CancelReason {
+  CUSTOMER
+  WEATHER
+  BUSINESS
+  REJECTED
+  TIMEOUT
+}
+
+enum ActorType {
+  CUSTOMER
+  OWNER
+  STAFF
+  SYSTEM
+}
+
+enum PaymentProvider {
+  FAKE
+  TOSS
+}
+
+enum PaymentStatus {
+  READY
+  PROCESSING
+  UNKNOWN
+  DONE
+  CANCELED
+  PARTIAL_CANCELED
+  FAILED
+}
+
+enum PaymentAttemptOperation {
+  CONFIRM
+  CANCEL
+}
+
+enum PaymentAttemptStatus {
+  PROCESSING
+  UNKNOWN
+  SUCCEEDED
+  FAILED
+}
+
+enum RefundStatus {
+  REQUESTED
+  PROCESSING
+  UNKNOWN
+  DONE
+  FAILED
+}
+
+enum NotificationCategory {
+  BOOKING
+  DEPARTURE
+  PROMO
+}
+
+enum NotificationChannel {
+  INAPP
+  WEBPUSH
+  ALIMTALK
+  SMS
+  EMAIL
+}
+
+enum DeliveryStatus {
+  QUEUED
+  ACCEPTED
+  DELIVERED
+  FAILED
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  DONE
+  DEAD
+}
+
+enum InboxStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+enum IdempotencyStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ScheduleDecision {
+  DEPART
+  CANCEL_WEATHER
+  CANCEL_BUSINESS
+}
+
+// ---------- 사용자·인증 ----------
+model User {
+  id               String       @id @default(uuid()) @db.Uuid
+  platformRole     PlatformRole @default(USER) @map("platform_role")
+  name             String?
+  phone            String       @unique
+  phoneVerifiedAt  DateTime?    @map("phone_verified_at") @db.Timestamptz
+  marketingOptInAt DateTime?    @map("marketing_opt_in_at") @db.Timestamptz
+  fontScale        Int          @default(1) @map("font_scale")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt        DateTime?    @map("deleted_at") @db.Timestamptz
+
+  memberships       BusinessMember[]
+  refreshTokens     RefreshToken[]
+  pushSubscriptions PushSubscription[]
+  bookings          Booking[]          @relation("UserBookings")
+  notifications     Notification[]
+  consents          ConsentRecord[]
+
+  @@map("users")
+}
+
+model PhoneVerification {
+  id         String     @id @default(uuid()) @db.Uuid
+  phone      String
+  purpose    OtpPurpose
+  codeHmac   String     @map("code_hmac")
+  expiresAt  DateTime   @map("expires_at") @db.Timestamptz
+  attempts   Int        @default(0)
+  verifiedAt DateTime?  @map("verified_at") @db.Timestamptz
+  consumedAt DateTime?  @map("consumed_at") @db.Timestamptz
+  ipHash     String?    @map("ip_hash")
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([phone, createdAt(sort: Desc)])
+  @@map("phone_verifications")
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  familyId     String    @map("family_id") @db.Uuid
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz
+  deviceLabel  String?   @map("device_label")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model PushSubscription {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  kind       PushKind  @default(WEBPUSH)
+  endpoint   String    @unique
+  keys       Json
+  lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+// ---------- 업체·상품 ----------
+model Business {
+  id                 String         @id @default(uuid()) @db.Uuid
+  name               String
+  slug               String         @unique
+  types              BusinessType[]
+  status             BusinessStatus @default(DRAFT)
+  description        String?
+  bizRegNo           String?        @map("biz_reg_no")
+  bizRegImageKey     String?        @map("biz_reg_image_key")
+  phone              String
+  portName           String?        @map("port_name")
+  address            String?
+  lat                Float?
+  lng                Float?
+  meetingPoint       Json?          @map("meeting_point")
+  confirmMode        ConfirmMode    @default(INSTANT) @map("confirm_mode")
+  depositMode        DepositMode    @default(DEPOSIT_RATE) @map("deposit_mode")
+  depositRate        Int            @default(30) @map("deposit_rate")
+  approvalTimeoutMin Int            @default(180) @map("approval_timeout_min")
+  notifyQuietHours   Json?          @map("notify_quiet_hours")
+  defaultPolicyId    String?        @map("default_policy_id") @db.Uuid
+  version            Int            @default(1)
+  submittedAt        DateTime?      @map("submitted_at") @db.Timestamptz
+  approvedAt         DateTime?      @map("approved_at") @db.Timestamptz
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  members   BusinessMember[]
+  vessels   Vessel[]
+  products  Product[]
+  schedules FishingSchedule[]
+  bookings  Booking[]
+  policies  CancellationPolicy[]
+
+  @@index([portName])
+  @@map("businesses")
+}
+
+model BusinessMember {
+  id         String       @id @default(uuid()) @db.Uuid
+  businessId String       @map("business_id") @db.Uuid
+  userId     String       @map("user_id") @db.Uuid
+  role       BusinessRole
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, userId])
+  @@index([userId])
+  @@map("business_members")
+}
+
+model Vessel {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessId     String   @map("business_id") @db.Uuid
+  name           String
+  capacity       Int
+  registrationNo String?  @map("registration_no")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@unique([businessId, id])
+  @@map("vessels")
+}
+
+model CancellationPolicy {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  name       String
+  rules      Json
+  isDefault  Boolean  @default(false) @map("is_default")
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@unique([businessId, id])
+  @@map("cancellation_policies")
+}
+
+model Product {
+  id              String      @id @default(uuid()) @db.Uuid
+  businessId      String      @map("business_id") @db.Uuid
+  kind            ProductKind @default(FISHING_TRIP)
+  name            String
+  description     String?
+  images          String[]    @default([])
+  isActive        Boolean     @default(true) @map("is_active")
+  vesselId        String      @map("vessel_id") @db.Uuid
+  species         String[]    @default([])
+  departTime      String      @map("depart_time") // HH:MM KST
+  returnTime      String      @map("return_time") // HH:MM KST
+  defaultCapacity Int         @map("default_capacity")
+  pricePerPerson  Int         @map("price_per_person")
+  includes        String[]    @default([])
+  policyId        String?     @map("policy_id") @db.Uuid
+  version         Int         @default(1)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  business    Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  vessel      Vessel              @relation(fields: [businessId, vesselId], references: [businessId, id])
+  policy      CancellationPolicy? @relation(fields: [businessId, policyId], references: [businessId, id])
+  recurrences ProductRecurrence[]
+  schedules   FishingSchedule[]
+
+  @@unique([businessId, id])
+  @@index([businessId, isActive])
+  @@map("products")
+}
+
+model ProductRecurrence {
+  id               String    @id @default(uuid()) @db.Uuid
+  productId        String    @map("product_id") @db.Uuid
+  weekdays         Int[]
+  startDate        DateTime  @map("start_date") @db.Date
+  endDate          DateTime? @map("end_date") @db.Date
+  capacityOverride Int?      @map("capacity_override")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("product_recurrences")
+}
+
+model FishingSchedule {
+  id              String         @id @default(uuid()) @db.Uuid
+  productId       String         @map("product_id") @db.Uuid
+  businessId      String         @map("business_id") @db.Uuid
+  date            DateTime       @db.Date
+  departAt        DateTime       @map("depart_at") @db.Timestamptz
+  returnAt        DateTime       @map("return_at") @db.Timestamptz
+  bookingClosesAt DateTime       @map("booking_closes_at") @db.Timestamptz
+  capacity        Int
+  pricePerPerson  Int            @map("price_per_person")
+  status          ScheduleStatus @default(OPEN)
+  decisionAt      DateTime?      @map("decision_at") @db.Timestamptz
+  decisionNote    String?        @map("decision_note")
+  version         Int            @default(1)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  product   Product                  @relation(fields: [businessId, productId], references: [businessId, id])
+  business  Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  bookings  Booking[]
+  decisions ScheduleDecisionRecord[]
+
+  @@unique([productId, date, departAt])
+  @@unique([businessId, id])
+  @@index([businessId, date])
+  @@index([date, status])
+  @@map("fishing_schedules")
+}
+
+// ---------- 예약·결제 ----------
+model Booking {
+  id                  String        @id @default(uuid()) @db.Uuid
+  bookingNo           String        @unique @map("booking_no")
+  businessId          String        @map("business_id") @db.Uuid
+  kind                BookingKind   @default(FISHING)
+  scheduleId          String        @map("schedule_id") @db.Uuid
+  userId              String?       @map("user_id") @db.Uuid
+  guestName           String?       @map("guest_name")
+  guestPhone          String        @map("guest_phone")
+  partySize           Int           @map("party_size")
+  status              BookingStatus
+  source              BookingSource
+  holdExpiresAt       DateTime?     @map("hold_expires_at") @db.Timestamptz
+  approvalExpiresAt   DateTime?     @map("approval_expires_at") @db.Timestamptz
+  version             Int           @default(1)
+  confirmModeSnapshot ConfirmMode   @map("confirm_mode_snapshot")
+  pricePerPerson      Int           @map("price_per_person")
+  amountTotal         Int           @map("amount_total")
+  amountDeposit       Int           @map("amount_deposit")
+  amountPaid          Int           @default(0) @map("amount_paid")
+  amountRefunded      Int           @default(0) @map("amount_refunded")
+  amountOnsite        Int           @default(0) @map("amount_onsite")
+  amountPaidOnsite    Int           @default(0) @map("amount_paid_onsite")
+  paymentMethod       PaymentMethod @map("payment_method")
+  policyId            String?       @map("policy_id") @db.Uuid
+  policyVersion       Int           @map("policy_version")
+  policySnapshot      Json          @map("policy_snapshot")
+  requestNote         String?       @map("request_note")
+  cancelReason        CancelReason? @map("cancel_reason")
+  cancelNote          String?       @map("cancel_note")
+  cancelledAt         DateTime?     @map("cancelled_at") @db.Timestamptz
+  confirmedAt         DateTime?     @map("confirmed_at") @db.Timestamptz
+  createdByUserId     String?       @map("created_by_user_id") @db.Uuid
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  business     Business           @relation(fields: [businessId], references: [id])
+  schedule     FishingSchedule    @relation(fields: [businessId, scheduleId], references: [businessId, id])
+  user         User?              @relation("UserBookings", fields: [userId], references: [id])
+  passengers   BookingPassenger[]
+  events       BookingEvent[]
+  payments     Payment[]
+  paymentLinks PaymentLink[]
+
+  @@index([scheduleId, status])
+  @@index([businessId, createdAt(sort: Desc)])
+  @@index([guestPhone])
+  @@index([userId, status])
+  @@index([status, holdExpiresAt])
+  @@index([status, approvalExpiresAt])
+  @@map("bookings")
+}
+
+model BookingPassenger {
+  id        String    @id @default(uuid()) @db.Uuid
+  bookingId String    @map("booking_id") @db.Uuid
+  name      String
+  phone     String?
+  isLeader  Boolean   @default(false) @map("is_leader")
+  boardedAt DateTime? @map("boarded_at") @db.Timestamptz
+  version   Int       @default(1)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@map("booking_passengers")
+}
+
+model BookingEvent {
+  id         String         @id @default(uuid()) @db.Uuid
+  bookingId  String         @map("booking_id") @db.Uuid
+  fromStatus BookingStatus? @map("from_status")
+  toStatus   BookingStatus  @map("to_status")
+  actorType  ActorType      @map("actor_type")
+  actorId    String?        @map("actor_id") @db.Uuid
+  reason     String?
+  meta       Json?
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, createdAt])
+  @@map("booking_events")
+}
+
+model Payment {
+  id         String          @id @default(uuid()) @db.Uuid
+  bookingId  String          @map("booking_id") @db.Uuid
+  provider   PaymentProvider
+  orderId    String          @unique @map("order_id")
+  paymentKey String?         @unique @map("payment_key")
+  method     String?
+  amount     Int
+  status     PaymentStatus   @default(READY)
+  approvedAt DateTime?       @map("approved_at") @db.Timestamptz
+  raw        Json?
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  booking  Booking          @relation(fields: [bookingId], references: [id])
+  attempts PaymentAttempt[]
+  refunds  Refund[]
+
+  @@index([bookingId])
+  @@index([status])
+  @@map("payments")
+}
+
+model PaymentAttempt {
+  id                     String                  @id @default(uuid()) @db.Uuid
+  paymentId              String                  @map("payment_id") @db.Uuid
+  operation              PaymentAttemptOperation
+  operationId            String                  @unique @map("operation_id")
+  providerIdempotencyKey String                  @unique @map("provider_idempotency_key")
+  status                 PaymentAttemptStatus    @default(PROCESSING)
+  requestedAt            DateTime                @default(now()) @map("requested_at") @db.Timestamptz
+  lastCheckedAt          DateTime?               @map("last_checked_at") @db.Timestamptz
+  resolvedAt             DateTime?               @map("resolved_at") @db.Timestamptz
+  errorCode              String?                 @map("error_code")
+  meta                   Json?
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([status, requestedAt])
+  @@map("payment_attempts")
+}
+
+model PaymentLink {
+  id         String    @id @default(uuid()) @db.Uuid
+  bookingId  String    @map("booking_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@map("payment_links")
+}
+
+model Refund {
+  id            String       @id @default(uuid()) @db.Uuid
+  paymentId     String       @map("payment_id") @db.Uuid
+  operationId   String       @unique @map("operation_id")
+  amount        Int
+  reason        CancelReason
+  status        RefundStatus @default(REQUESTED)
+  providerTxKey String?      @map("provider_tx_key")
+  requestedBy   String?      @map("requested_by") @db.Uuid
+  attempts      Int          @default(0)
+  lastError     String?      @map("last_error")
+  raw           Json?
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  completedAt   DateTime?    @map("completed_at") @db.Timestamptz
+
+  payment Payment @relation(fields: [paymentId], references: [id])
+
+  @@index([paymentId])
+  @@index([status])
+  @@map("refunds")
+}
+
+// ---------- 알림 ----------
+model Notification {
+  id         String               @id @default(uuid()) @db.Uuid
+  userId     String?              @map("user_id") @db.Uuid
+  phone      String?
+  businessId String?              @map("business_id") @db.Uuid
+  category   NotificationCategory
+  type       String
+  title      String
+  body       String
+  deeplink   String?
+  readAt     DateTime?            @map("read_at") @db.Timestamptz
+  createdAt  DateTime             @default(now()) @map("created_at") @db.Timestamptz
+
+  user User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logs NotificationLog[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([phone, createdAt(sort: Desc)])
+  @@index([businessId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model NotificationLog {
+  id             String              @id @default(uuid()) @db.Uuid
+  notificationId String              @map("notification_id") @db.Uuid
+  channel        NotificationChannel
+  status         DeliveryStatus      @default(QUEUED)
+  providerMsgId  String?             @map("provider_msg_id")
+  error          String?
+  sentAt         DateTime?           @map("sent_at") @db.Timestamptz
+  deliveredAt    DateTime?           @map("delivered_at") @db.Timestamptz
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([notificationId])
+  @@map("notification_logs")
+}
+
+model ScheduledNotification {
+  id          String    @id @default(uuid()) @db.Uuid
+  type        String
+  target      Json
+  sendAt      DateTime  @map("send_at") @db.Timestamptz
+  dedupeKey   String    @unique @map("dedupe_key")
+  sentAt      DateTime? @map("sent_at") @db.Timestamptz
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([sendAt])
+  @@map("scheduled_notifications")
+}
+
+// ---------- 영속 작업·제약 (5.4) ----------
+model Outbox {
+  eventId     String       @id @default(uuid()) @map("event_id") @db.Uuid
+  type        String
+  aggregateId String       @map("aggregate_id")
+  dedupeKey   String       @unique @map("dedupe_key")
+  payload     Json
+  status      OutboxStatus @default(PENDING)
+  attempts    Int          @default(0)
+  availableAt DateTime     @default(now()) @map("available_at") @db.Timestamptz
+  lockedUntil DateTime?    @map("locked_until") @db.Timestamptz
+  leaseToken  String?      @map("lease_token") @db.Uuid
+  lastError   String?      @map("last_error")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([status, availableAt])
+  @@map("outbox")
+}
+
+model WebhookInbox {
+  id          String      @id @default(uuid()) @db.Uuid
+  provider    String
+  eventKey    String      @map("event_key")
+  payloadHash String      @map("payload_hash")
+  payload     Json
+  receivedAt  DateTime    @default(now()) @map("received_at") @db.Timestamptz
+  processedAt DateTime?   @map("processed_at") @db.Timestamptz
+  status      InboxStatus @default(RECEIVED)
+  lastError   String?     @map("last_error")
+
+  @@unique([provider, eventKey])
+  @@index([status, receivedAt])
+  @@map("webhook_inbox")
+}
+
+model IdempotencyRequest {
+  id             String            @id @default(uuid()) @db.Uuid
+  principalScope String            @map("principal_scope")
+  route          String
+  key            String
+  requestHash    String            @map("request_hash")
+  status         IdempotencyStatus @default(IN_PROGRESS)
+  resourceId     String?           @map("resource_id")
+  statusCode     Int?              @map("status_code")
+  response       Json?
+  expiresAt      DateTime          @map("expires_at") @db.Timestamptz
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([principalScope, route, key])
+  @@index([expiresAt])
+  @@map("idempotency_requests")
+}
+
+model ScheduleDecisionRecord {
+  id              String           @id @default(uuid()) @db.Uuid
+  scheduleId      String           @map("schedule_id") @db.Uuid
+  operationId     String           @unique @map("operation_id")
+  decision        ScheduleDecision
+  scheduleVersion Int              @map("schedule_version")
+  actorId         String?          @map("actor_id") @db.Uuid
+  note            String?
+  summary         Json
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  schedule FishingSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId])
+  @@map("schedule_decisions")
+}
+
+model ConsentRecord {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String?   @map("user_id") @db.Uuid
+  phone           String?
+  purpose         String
+  documentVersion String    @map("document_version")
+  grantedAt       DateTime  @default(now()) @map("granted_at") @db.Timestamptz
+  withdrawnAt     DateTime? @map("withdrawn_at") @db.Timestamptz
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([phone])
+  @@map("consent_records")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  actorType  String   @map("actor_type")
+  businessId String?  @map("business_id") @db.Uuid
+  targetType String   @map("target_type")
+  targetId   String?  @map("target_id")
+  action     String
+  reason     String?
+  requestId  String?  @map("request_id")
+  meta       Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([businessId, createdAt(sort: Desc)])
+  @@index([targetType, targetId])
+  @@map("audit_logs")
+}
+
+model OtpRateLimit {
+  id          String    @id @default(uuid()) @db.Uuid
+  bucket      String    @unique // phone:+82.. | ip:hash | daily:YYYY-MM-DD
+  count       Int       @default(0)
+  windowStart DateTime  @map("window_start") @db.Timestamptz
+  lastSentAt  DateTime? @map("last_sent_at") @db.Timestamptz
+
+  @@map("otp_rate_limits")
+}
