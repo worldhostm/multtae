@@ -1,0 +1,10 @@
+{
+  "name": "@multtae/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": { "types": "./src/index.ts", "default": "./src/index.ts" } },
+  "scripts": { "typecheck": "tsc -p tsconfig.json --noEmit", "lint": "eslint src" },
+  "dependencies": { "@multtae/shared": "workspace:*" },
+  "devDependencies": { "@multtae/config": "workspace:*", "eslint": "9.39.0", "typescript": "5.9.3" }
+}
