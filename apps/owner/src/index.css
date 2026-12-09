@@ -1,0 +1,12 @@
+@import "@multtae/ui/theme.css";
+@source "../../../packages/ui/src";
+
+body { @apply bg-neutral-50 text-neutral-900 antialiased; }
+input, select, textarea { @apply min-h-touch w-full rounded-md border border-neutral-200 bg-white px-3 text-base focus:outline-2 focus:outline-brand-primary; }
+textarea { @apply py-2; }
+label { @apply block text-sm font-semibold text-neutral-600; }
+.card { @apply rounded-lg bg-white p-4 shadow-card; }
+.row { @apply flex items-center justify-between gap-3; }
+.chip { @apply inline-flex min-h-10 items-center rounded-full border border-neutral-200 bg-white px-3 text-sm font-semibold; }
+.chip[aria-pressed="true"] { @apply border-brand-primary bg-brand-primary text-brand-on-primary; }
+@media print { .no-print { display: none !important; } body { background: #fff; } }

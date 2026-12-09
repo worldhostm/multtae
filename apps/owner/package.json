@@ -1,0 +1,38 @@
+{
+  "name": "@multtae/owner",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --port 5173",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@multtae/api-client": "workspace:*",
+    "@multtae/shared": "workspace:*",
+    "@multtae/ui": "workspace:*",
+    "@tanstack/react-query": "5.108.7",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-router": "7.18.7",
+    "socket.io-client": "4.8.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@multtae/config": "workspace:*",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "22.19.1",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "5.2.0",
+    "eslint": "9.39.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vite-plugin-pwa": "1.3.0",
+    "workbox-window": "7.4.1"
+  }
+}
